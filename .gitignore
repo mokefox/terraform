@@ -3,7 +3,7 @@
 *.tfstate
 *.tfstate.backup
 *.tfvars
-.terraform.lock.hcl
+# Note: .terraform.lock.hcl MUST be tracked in Git (HCSEC-2026-64 supply-chain integrity)
 
 # OS files
 .DS_Store

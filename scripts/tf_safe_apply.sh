@@ -47,6 +47,7 @@ if command -v terraform &> /dev/null; then
 
     (
         cd "$TF_DIR_ABS"
+        terraform init -lockfile=readonly -input=false
         terraform plan -out="$PLAN_FILE" "${EXTRA_ARGS[@]}"
         terraform show -json "$PLAN_FILE" > "$PLAN_JSON"
     )

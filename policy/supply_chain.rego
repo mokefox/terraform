@@ -1,15 +1,27 @@
 package terraform.supply_chain
 
-# 1. AWS Provider バージョンの厳密な固定
-# プロジェクト全体で一貫性を保ち、予期せぬアップデートを防ぎます
+# 1. Provider バージョンの厳密な固定 (HCSEC-2026-64 サプライチェーン攻撃対策)
+# 侵害された署名鍵で将来のパッチ/マイナーバージョンが配信されるリスクを防ぐため、
+# "~>" や ">=" のみの浮動指定を禁止し、"=" による厳密固定（または "<=" 上限付き）を強制します
 deny[msg] {
-	provider := input.configuration.provider_config.aws
+	provider := input.configuration.provider_config[name]
 	version := provider.version_constraint
-	
-	# ">=" や指定なしを禁止し、"~>" (互換範囲) または "=" (厳密) を推奨
-	# ここでは簡易的に ">=" が含まれる場合に警告
+	contains(version, "~>")
+	msg := sprintf("Provider '%s' uses floating constraint '%s' (vulnerable to HCSEC-2026-64). Pin exact version with '=' or explicit '<=' upper bound.", [name, version])
+}
+
+deny[msg] {
+	provider := input.configuration.provider_config[name]
+	version := provider.version_constraint
 	contains(version, ">=")
-	msg := sprintf("AWS Provider version constraint '%s' is too loose. Use '~>' or '=' to pin the version.", [version])
+	not contains(version, "<=")
+	msg := sprintf("Provider '%s' uses unbounded constraint '%s'. Pin exact version with '=' or add explicit '<=' upper bound.", [name, version])
+}
+
+deny[msg] {
+	provider := input.configuration.provider_config[name]
+	not provider.version_constraint
+	msg := sprintf("Provider '%s' has no version_constraint. Pin exact version with '=' to prevent supply-chain drift.", [name])
 }
 
 # 2. 信頼できない Module ソースの禁止

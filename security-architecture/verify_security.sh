@@ -144,6 +144,23 @@ else
     exit 1
 fi
 
+# (g) 大量データ照会（Data Exfiltration）の自動遮断検証 (アフラック/デンマーク事案対策)
+EXFIL_NORMAL=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:$PORT/api/customers?limit=10")
+if [ "$EXFIL_NORMAL" -eq 200 ]; then
+    echo -e "${GREEN}✓ [PASS] Normal customer query (10 records) successfully allowed (HTTP 200)${NC}"
+else
+    echo -e "${RED}✗ [FAIL] Normal customer query failed with HTTP $EXFIL_NORMAL${NC}"
+    exit 1
+fi
+
+EXFIL_BLOCKED=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:$PORT/api/customers?limit=60")
+if [ "$EXFIL_BLOCKED" -eq 429 ]; then
+    echo -e "${GREEN}✓ [PASS] Bulk data exfiltration attempt (60 records > 50 limit) properly BLOCKED (HTTP 429 Too Many Requests)${NC}"
+else
+    echo -e "${RED}✗ [FAIL] Bulk data exfiltration was not blocked! HTTP $EXFIL_BLOCKED${NC}"
+    exit 1
+fi
+
 # ------------------------------------------------------------------------------
 # 5. レートリミッターの検証 (短時間バースト攻撃)
 # ------------------------------------------------------------------------------
@@ -166,7 +183,7 @@ fi
 # ------------------------------------------------------------------------------
 # 6. SOAR / Slack 自動インシデント通知の検証
 # ------------------------------------------------------------------------------
-echo -e "\n${YELLOW}[TEST 6/6] Verifying SOAR Incident Response & Slack Block Kit Dispatchers...${NC}"
+echo -e "\n${YELLOW}[TEST 6/7] Verifying SOAR Incident Response & Slack Block Kit Dispatchers...${NC}"
 
 # (a) Go WAF -> Slack Notifier 単体テスト
 (cd "$SCRIPT_DIR/08_soar_incident_response" && go test -v ./...)
@@ -176,6 +193,22 @@ echo -e "${GREEN}✓ [PASS] Go WAF SOAR Notifier verified successfully!${NC}"
 (cd "$SCRIPT_DIR/../examples/ai_guardrail_poc" && python3 test_alerts_slack.py)
 echo -e "${GREEN}✓ [PASS] AI Guardrail Slack Block Kit Notifier verified successfully!${NC}"
 
+# ------------------------------------------------------------------------------
+# 7. ゼロトラスト NDR & 自律隔離 (Blast Radius Containment) の検証
+# ------------------------------------------------------------------------------
+echo -e "\n${YELLOW}[TEST 7/8] Verifying Zero-Trust NDR Automated Isolation & Terraform Config...${NC}"
+(cd "$SCRIPT_DIR/09_zero_trust_ndr" && python3 -m unittest test_quarantine_lambda.py)
+(cd "$SCRIPT_DIR/09_zero_trust_ndr" && terraform validate)
+echo -e "${GREEN}✓ [PASS] Zero-Trust NDR & Automated Containment verified successfully!${NC}"
+
+# ------------------------------------------------------------------------------
+# 8. 監査ログ保全 (WORM) & フォレンジック基盤の検証
+# ------------------------------------------------------------------------------
+echo -e "\n${YELLOW}[TEST 8/8] Verifying Audit Logging, WORM Preservation & Forensic Queries...${NC}"
+(cd "$SCRIPT_DIR/10_audit_logging_forensics" && python3 -m unittest test_forensics.py)
+(cd "$SCRIPT_DIR/10_audit_logging_forensics" && terraform validate)
+echo -e "${GREEN}✓ [PASS] Immutable Audit Vault & Forensics Analytics verified successfully!${NC}"
+
 echo -e "\n${BLUE}======================================================================${NC}"
-echo -e "${GREEN}🎉 ALL 6 SECURITY & SOAR VERIFICATION TESTS PASSED SUCCESSFULLY!${NC}"
+echo -e "${GREEN}🎉 ALL 8 SECURITY, SOAR & AUDIT VERIFICATION TESTS PASSED SUCCESSFULLY!${NC}"
 echo -e "${BLUE}======================================================================${NC}"

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Low-Latency Secure Matching System</title>
+  <style nonce="{{.Nonce}}">
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 2rem; background: #0f172a; color: #e2e8f0; }
+    .card { background: #1e293b; border-radius: 10px; padding: 1.5rem; max-width: 720px; border: 1px solid #334155; }
+    code { background: #0f172a; padding: 0.2rem 0.4rem; border-radius: 4px; color: #38bdf8; }
+    .badge { display: inline-block; padding: 0.25rem 0.6rem; border-radius: 999px; background: #065f46; color: #a7f3d0; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">Go + MySQL + Valkey (Queue &amp; Pub/Sub)</span>
+    <h1>セキュア・低レイテンシー マッチングシステム</h1>
+    <p>こんにちは、<strong>{{.DisplayName}}</strong> さん</p>
+    <p>このUIは <code>html/template</code> によるコンテキスト自動エスケープと、リクエスト毎の暗号学的 CSP Nonce により XSS から保護されています。</p>
+    <ul>
+      <li><code>POST /api/v1/users</code> - ユーザー登録 (Argon2id + AES-256-GCM PII暗号化)</li>
+      <li><code>POST /api/v1/login</code> - セッション認証 (Valkey + HttpOnly/SameSite=Strict)</li>
+      <li><code>POST /api/v1/match/enqueue</code> - 非同期キュー投入 (Valkey Streams)</li>
+      <li><code>GET /api/v1/match/events</code> - リアルタイム通知 (Valkey Pub/Sub SSE)</li>
+      <li><code>POST /api/v1/avatars</code> / <code>GET /api/v1/avatars/{filename}</code> - パストラバーサル対策済みストレージ (os.Root)</li>
+    </ul>
+  </div>
+</body>
+</html>
