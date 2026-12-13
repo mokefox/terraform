@@ -67,7 +67,7 @@ jobs:
 
           echo "==> Waiting for AWS Emulator endpoint..."
           for i in {1..30}; do
-            if curl -k -s -f -m 1 https://127.0.0.1:9297 >/dev/null 2>&1 || [ -f "${HOME}/.aws/emulator/9297/ca.pem" ]; then
+            if [ -f "${HOME}/.aws/emulator/9297/ca.pem" ] && [ -f "${HOME}/.aws/emulator/9297/emulator_credentials" ]; then
               END_TIME=$(date +%s%3N)
               ELAPSED=$((END_TIME - START_TIME))
               echo "==> AWS Emulator successfully initialized in ${ELAPSED}ms!"
@@ -81,9 +81,22 @@ jobs:
           echo "AWS_ENDPOINT_URL=https://127.0.0.1:9297" >> $GITHUB_ENV
           echo "AWS_REGION=us-east-1" >> $GITHUB_ENV
           echo "AWS_DEFAULT_REGION=us-east-1" >> $GITHUB_ENV
-          echo "AWS_ACCESS_KEY_ID=mock-test-key" >> $GITHUB_ENV
-          echo "AWS_SECRET_ACCESS_KEY=mock-test-secret" >> $GITHUB_ENV
           echo "AWS_EC2_METADATA_DISABLED=true" >> $GITHUB_ENV
+          echo "AWS_DISABLE_HOST_PREFIX_INJECTION=true" >> $GITHUB_ENV
+
+          CRED_FILE="${HOME}/.aws/emulator/9297/emulator_credentials"
+          if [ -f "${CRED_FILE}" ]; then
+            echo "AWS_SHARED_CREDENTIALS_FILE=${CRED_FILE}" >> $GITHUB_ENV
+            echo "==> Using generated AWS Emulator credentials: ${CRED_FILE}"
+          else
+            echo "AWS_ACCESS_KEY_ID=mock-test-key" >> $GITHUB_ENV
+            echo "AWS_SECRET_ACCESS_KEY=mock-test-secret" >> $GITHUB_ENV
+          fi
+
+          CFG_FILE="${HOME}/.aws/emulator/9297/config"
+          if [ -f "${CFG_FILE}" ]; then
+            echo "AWS_CONFIG_FILE=${CFG_FILE}" >> $GITHUB_ENV
+          fi
 
           CA_FILE="${HOME}/.aws/emulator/9297/ca.pem"
           if [ -f "${CA_FILE}" ]; then

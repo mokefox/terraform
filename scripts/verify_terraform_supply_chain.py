@@ -46,7 +46,7 @@ def _is_safe_version_constraint(constraint: str) -> bool:
         return False
     if "~>" in c:
         return False
-    if re.match(r"^=\s*\d+\.\d+\.\d+$", c):
+    if re.match(r"^=?\s*\d+\.\d+\.\d+$", c):
         return True
     if "<=" in c and ">" not in c.replace(">=", ""):
         # Bounded range such as ">= 6.47.0, <= 6.49.0"
@@ -132,13 +132,25 @@ def audit_lockfile(lock_path: Path, rel_path: str) -> List[Finding]:
         block, _ = _extract_braced_block(content, brace_idx)
 
         cm = re.search(r'constraints\s*=\s*"([^"]*)"', block)
-        if cm and not _is_safe_version_constraint(cm.group(1)):
-            findings.append(Finding(
-                rule_id="HCSEC-LOCK-FLOATING-CONSTRAINT",
-                severity="HIGH",
-                path=rel_path,
-                message=f"Lockfile provider '{prov_url}' records floating constraints '{cm.group(1)}'.",
-            ))
+        if cm:
+            cval = cm.group(1).strip()
+            if cval.startswith("="):
+                findings.append(Finding(
+                    rule_id="HCSEC-LOCK-NONNORMALIZED-CONSTRAINT",
+                    severity="HIGH",
+                    path=rel_path,
+                    message=(
+                        f"Lockfile provider '{prov_url}' uses non-normalized constraints '{cval}'. "
+                        "Remove leading '=' so 'terraform init -lockfile=readonly' accepts it."
+                    ),
+                ))
+            elif not _is_safe_version_constraint(cval):
+                findings.append(Finding(
+                    rule_id="HCSEC-LOCK-FLOATING-CONSTRAINT",
+                    severity="HIGH",
+                    path=rel_path,
+                    message=f"Lockfile provider '{prov_url}' records floating constraints '{cval}'.",
+                ))
 
         has_h1 = '"h1:' in block
         has_zh = '"zh:' in block

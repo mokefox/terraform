@@ -86,7 +86,7 @@ terraform {
                 """
 provider "registry.terraform.io/hashicorp/aws" {
   version     = "6.49.0"
-  constraints = "= 6.49.0"
+  constraints = "6.49.0"
   hashes = [
     "h1:onlyh1present=",
   ]
@@ -97,6 +97,39 @@ provider "registry.terraform.io/hashicorp/aws" {
             findings = audit_directory(root)
             rule_ids = {f.rule_id for f in findings}
             self.assertIn("HCSEC-LOCK-MISSING-HASHES", rule_ids)
+
+    def test_detects_non_normalized_lockfile_constraint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "main.tf").write_text(
+                """
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "= 6.49.0"
+    }
+  }
+}
+""",
+                encoding="utf-8",
+            )
+            (root / ".terraform.lock.hcl").write_text(
+                """
+provider "registry.terraform.io/hashicorp/aws" {
+  version     = "6.49.0"
+  constraints = "= 6.49.0"
+  hashes = [
+    "h1:abc=",
+    "zh:def",
+  ]
+}
+""",
+                encoding="utf-8",
+            )
+            findings = audit_directory(root)
+            rule_ids = {f.rule_id for f in findings}
+            self.assertIn("HCSEC-LOCK-NONNORMALIZED-CONSTRAINT", rule_ids)
 
 
 if __name__ == "__main__":
