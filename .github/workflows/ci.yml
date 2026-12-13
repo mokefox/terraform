@@ -22,7 +22,8 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Run unit tests
+      - name: Run unit tests & HCSEC-2026-64 supply-chain verification
         run: |
+          python3 scripts/verify_terraform_supply_chain.py --target-dir . --exit-code
           python -m unittest discover -s tests/ -v
           python -m unittest discover -s examples/ai_guardrail_poc/ -v

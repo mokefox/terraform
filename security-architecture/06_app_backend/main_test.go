@@ -101,3 +101,34 @@ func TestSecurityHeadersAndCSRFMiddleware(t *testing.T) {
 		t.Errorf("Sanitized input was not properly HTML-escaped: %s", resp.SanitizedInput)
 	}
 }
+
+func TestDataExfiltrationThrottling(t *testing.T) {
+	throttler := NewExfiltrationThrottler(30) // 1分間に最大30件まで
+
+	// 1. 20件の通常照会 -> 許可されるべき
+	allowed, count := throttler.AllowRecords("user-1", 20)
+	if !allowed || count != 20 {
+		t.Fatalf("Expected 20 records to be allowed, got allowed=%v count=%d", allowed, count)
+	}
+
+	// 2. さらに10件の照会 (累計30件) -> 許可されるべき
+	allowed, count = throttler.AllowRecords("user-1", 10)
+	if !allowed || count != 30 {
+		t.Fatalf("Expected 30 records total to be allowed, got allowed=%v count=%d", allowed, count)
+	}
+
+	// 3. さらに1件 (累計31件で上限30件超過) -> ブロックされるべき (アフラック/デンマーク事案対策)
+	allowed, count = throttler.AllowRecords("user-1", 1)
+	if allowed {
+		t.Fatalf("Expected 31st record request to be blocked by exfiltration throttler, but was allowed")
+	}
+	if count != 31 {
+		t.Errorf("Expected count to be 31, got %d", count)
+	}
+
+	// 4. 別のユーザーは影響を受けないこと (独立性)
+	allowed, count = throttler.AllowRecords("user-2", 15)
+	if !allowed || count != 15 {
+		t.Fatalf("Expected user-2 to be allowed within limit, got allowed=%v count=%d", allowed, count)
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -95,6 +96,56 @@ func (rl *RateLimiter) Allow(ip string) bool {
 		return true
 	}
 	return false
+}
+
+// -----------------------------------------------------------------------------
+// 1b. データ持ち出し・大量照会防御 (Data Exfiltration Throttler)
+// 対策: アフラック生命・デンマークCPR型インシデント (正規操作に見える短時間大量照会)
+// 単一ユーザー/IPが短時間に許可された上限数以上の機密レコードを要求した場合に即時ブロック
+// -----------------------------------------------------------------------------
+type ExfiltrationThrottler struct {
+	mu           sync.Mutex
+	clientUsage  map[string]*recordUsage
+	maxPerMinute int
+}
+
+type recordUsage struct {
+	count       int
+	windowStart time.Time
+}
+
+var globalExfilThrottler = NewExfiltrationThrottler(50) // 1分間に最大50件まで
+
+func NewExfiltrationThrottler(maxPerMinute int) *ExfiltrationThrottler {
+	return &ExfiltrationThrottler{
+		clientUsage:  make(map[string]*recordUsage),
+		maxPerMinute: maxPerMinute,
+	}
+}
+
+func (et *ExfiltrationThrottler) AllowRecords(clientKey string, requestedCount int) (bool, int) {
+	et.mu.Lock()
+	defer et.mu.Unlock()
+
+	now := time.Now()
+	usage, exists := et.clientUsage[clientKey]
+	if !exists || now.Sub(usage.windowStart) > time.Minute {
+		et.clientUsage[clientKey] = &recordUsage{
+			count:       requestedCount,
+			windowStart: now,
+		}
+		if requestedCount > et.maxPerMinute {
+			return false, requestedCount
+		}
+		return true, requestedCount
+	}
+
+	if usage.count+requestedCount > et.maxPerMinute {
+		return false, usage.count + requestedCount
+	}
+
+	usage.count += requestedCount
+	return true, usage.count
 }
 
 // -----------------------------------------------------------------------------
@@ -236,6 +287,59 @@ func handleReady(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("ready\n"))
 }
 
+type CustomerRecord struct {
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+func handleCustomerQuery(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	limitStr := r.URL.Query().Get("limit")
+	limit := 10 // デフォルト10件
+	if limitStr != "" {
+		if val, err := strconv.Atoi(limitStr); err == nil && val > 0 {
+			limit = val
+		}
+	}
+
+	clientIP := r.RemoteAddr
+	allowed, totalRequested := globalExfilThrottler.AllowRecords(clientIP, limit)
+	if !allowed {
+		log.Printf("🚨 [SECURITY ALERT: DATA EXFILTRATION ATTEMPT] Client %s requested %d records exceeding threshold %d",
+			clientIP, totalRequested, globalExfilThrottler.maxPerMinute)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Exfiltration-Warning", "High volume inquiry blocked")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"error":             "Data exfiltration threshold exceeded",
+			"limit_per_minute":  globalExfilThrottler.maxPerMinute,
+			"records_requested": totalRequested,
+			"incident_status":   "BLOCKED_AND_LOGGED",
+		})
+		return
+	}
+
+	results := make([]CustomerRecord, limit)
+	for i := 0; i < limit; i++ {
+		results[i] = CustomerRecord{
+			ID:    i + 1,
+			Name:  "Customer " + strconv.Itoa(i+1),
+			Email: "customer" + strconv.Itoa(i+1) + "@example.com",
+		}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"count":   limit,
+		"results": results,
+	})
+}
+
 // -----------------------------------------------------------------------------
 // 5. 堅牢な HTTP サーバー起動 (Slowloris/DoS 対策のタイムアウト設定)
 // -----------------------------------------------------------------------------
@@ -248,6 +352,7 @@ func main() {
 	mux.HandleFunc("/ready", handleReady)
 	mux.HandleFunc("/api/csrf-token", handleCSRFToken)
 	mux.HandleFunc("/api/data", handleSecureAPI)
+	mux.HandleFunc("/api/customers", handleCustomerQuery)
 
 	// TLS 1.3 / 1.2 強制構成
 	tlsConfig := &tls.Config{

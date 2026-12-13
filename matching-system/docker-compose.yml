@@ -1,0 +1,46 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: matching-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-localdev-root-pass-change-me}
+      MYSQL_DATABASE: matching_db
+      MYSQL_USER: matching_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-localdev-app-pass-change-me}
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - ./migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - mysql_data:/var/lib/mysql
+    command:
+      - --require-secure-transport=OFF
+      - --local-infile=0
+      - --sql-mode=STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    container_name: matching-valkey
+    ports:
+      - "127.0.0.1:6379:6379"
+    command:
+      - valkey-server
+      - --appendonly
+      - "yes"
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - valkey_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mysql_data:
+  valkey_data:

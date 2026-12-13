@@ -54,3 +54,28 @@
       (src_ip=%fd.cip dst_ip=%fd.rip dst_port=%fd.rport proc=%proc.name container=%container.name)
     priority: CRITICAL
     tags: [container, command_and_control, data_exfiltration]
+
+- custom_rule:
+    name: Internal Network Reconnaissance / Port Scan
+    desc: Detect port scanning or discovery tools executed within internal servers
+    condition: >
+      spawned_process and
+      proc.name in (nmap, masscan, zmap, nc, netcat, ncat, fping, hping3, socat)
+    output: >
+      CRITICAL: Internal reconnaissance tool detected on internal server
+      (user=%user.name command=%proc.cmdline proc=%proc.name container=%container.name)
+    priority: CRITICAL
+    tags: [network, reconnaissance, discovery, lateral_movement]
+
+- custom_rule:
+    name: East-West Lateral Movement to Core Service Segment
+    desc: Detect direct TCP connections from non-authorized hosts to core database or authentication ports
+    condition: >
+      outbound and
+      fd.rport in (3306, 5432, 6379, 27017, 389, 636, 88) and
+      not proc.name in (app, backend, envoy, istio-proxy, spiffe-helper)
+    output: >
+      CRITICAL: Unauthorized lateral connection attempt to core internal service
+      (src_ip=%fd.cip dst_ip=%fd.rip dst_port=%fd.rport proc=%proc.name command=%proc.cmdline)
+    priority: CRITICAL
+    tags: [network, lateral_movement, zero_trust]

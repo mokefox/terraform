@@ -134,7 +134,7 @@ fi
 # ------------------------------------------------------------------------------
 # Gate 4: Trivy Comprehensive Configuration Scan (Fail-closed)
 # ------------------------------------------------------------------------------
-echo -e "\n${BOLD}[Gate 4/4] Running Trivy Security Misconfiguration Scan...${NC}"
+echo -e "\n${BOLD}[Gate 4/5] Running Trivy Security Misconfiguration Scan...${NC}"
 if command -v trivy &> /dev/null; then
     if trivy config "$TARGET_DIR" \
         --config-check "$POLICY_DIR" \
@@ -149,6 +149,24 @@ if command -v trivy &> /dev/null; then
     fi
 else
     echo -e "${YELLOW}[Warning] trivy is not installed. Skipping Trivy scan.${NC}"
+fi
+
+# ------------------------------------------------------------------------------
+# Gate 5: Terraform Supply-Chain Verification (HCSEC-2026-64 Mitigation)
+# ------------------------------------------------------------------------------
+echo -e "\n${BOLD}[Gate 5/5] Running HCSEC-2026-64 Supply-Chain Verification...${NC}"
+if command -v python3 &> /dev/null && [ -f "$SCRIPT_DIR/verify_terraform_supply_chain.py" ]; then
+    if python3 "$SCRIPT_DIR/verify_terraform_supply_chain.py" --target-dir "$TARGET_DIR" --exit-code; then
+        echo -e "${GREEN}✓ [PASSED] HCSEC-2026-64 supply-chain verification passed.${NC}"
+    else
+        echo -e "${RED}✗ [FAILED] HCSEC-2026-64 supply-chain policy violations detected.${NC}"
+        GATE_PASSED=false
+        FAILURES+=("HCSEC-2026-64 supply-chain verification failed")
+    fi
+else
+    echo -e "${RED}✗ [FAILED] verify_terraform_supply_chain.py or python3 missing.${NC}"
+    GATE_PASSED=false
+    FAILURES+=("Supply-chain verifier unavailable")
 fi
 
 # ------------------------------------------------------------------------------
