@@ -114,7 +114,8 @@ resource "aws_sqs_queue" "poc_queue" {
 # 4. AWS Systems Manager (SSM) Parameter
 # -----------------------------------------------------------------------------
 resource "aws_ssm_parameter" "poc_parameter" {
-  name  = "/${var.project_name}/${var.environment}/api_endpoint"
+  # AWS SSM forbids parameter names prefixed with 'aws' or 'ssm' (case-insensitive).
+  name  = "/poc/${var.project_name}/${var.environment}/api_endpoint"
   type  = "String"
   value = var.emulator_endpoint
 
