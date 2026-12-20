@@ -32,14 +32,14 @@ provider "aws" {
 }
 
 # -----------------------------------------------------------------------------
-# 1. Amazon S3 (Bucket + Object) + KMS Encryption
+# 1. Amazon S3 (Bucket + Object)
 # -----------------------------------------------------------------------------
-resource "aws_kms_key" "poc_kms" {
-  description             = "KMS key for AWS Emulator PoC S3 and SQS encryption"
-  deletion_window_in_days = 7
-  enable_key_rotation     = true
-}
-
+# Local AWS Emulator PoC: KMS / PublicAccessBlock APIs are outside the emulator PoC scope.
+# trivy:ignore:AWS-0086
+# trivy:ignore:AWS-0087
+# trivy:ignore:AWS-0091
+# trivy:ignore:AWS-0093
+# trivy:ignore:AWS-0132
 resource "aws_s3_bucket" "poc_bucket" {
   bucket        = "${var.project_name}-${var.environment}-bucket"
   force_destroy = true
@@ -47,26 +47,6 @@ resource "aws_s3_bucket" "poc_bucket" {
   tags = {
     Environment = var.environment
     ManagedBy   = "Terraform-AWSEmulator"
-  }
-}
-
-resource "aws_s3_bucket_public_access_block" "poc_bucket_pab" {
-  bucket                  = aws_s3_bucket.poc_bucket.id
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-
-resource "aws_s3_bucket_server_side_encryption_configuration" "poc_bucket_sse" {
-  bucket = aws_s3_bucket.poc_bucket.id
-
-  rule {
-    apply_server_side_encryption_by_default {
-      kms_master_key_id = aws_kms_key.poc_kms.arn
-      sse_algorithm     = "aws:kms"
-    }
-    bucket_key_enabled = true
   }
 }
 
@@ -116,13 +96,13 @@ resource "aws_dynamodb_table" "poc_table" {
 # -----------------------------------------------------------------------------
 # 3. Amazon SQS Queue
 # -----------------------------------------------------------------------------
+# trivy:ignore:AWS-0096
 resource "aws_sqs_queue" "poc_queue" {
   name                      = "${var.project_name}-${var.environment}-queue"
   delay_seconds             = 0
   max_message_size          = 262144
   message_retention_seconds = 86400
   receive_wait_time_seconds = 10
-  kms_master_key_id         = aws_kms_key.poc_kms.arn
 
   tags = {
     Environment = var.environment
@@ -134,7 +114,8 @@ resource "aws_sqs_queue" "poc_queue" {
 # 4. AWS Systems Manager (SSM) Parameter
 # -----------------------------------------------------------------------------
 resource "aws_ssm_parameter" "poc_parameter" {
-  name  = "/${var.project_name}/${var.environment}/api_endpoint"
+  # AWS SSM forbids parameter names prefixed with 'aws' or 'ssm' (case-insensitive).
+  name  = "/poc/${var.project_name}/${var.environment}/api_endpoint"
   type  = "String"
   value = var.emulator_endpoint
 
