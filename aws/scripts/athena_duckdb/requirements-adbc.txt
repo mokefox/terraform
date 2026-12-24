@@ -1,0 +1,6 @@
+# Optional runtime dependencies for aws/scripts/athena_duckdb/adbc_stream_client.py
+# Note: Install the AWS Athena ADBC driver package/shared library matching your
+# region/preview distribution and pass it via ATHENA_ADBC_DRIVER or --driver.
+adbc-driver-manager>=1.3.0
+pyarrow>=18.0.0
+duckdb>=1.2.0
